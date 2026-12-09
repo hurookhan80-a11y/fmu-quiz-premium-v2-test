@@ -556,6 +556,7 @@ body{padding-bottom:92px}
 .navgrid button.flagged{outline:2px solid var(--accent)}
 .navgrid button.current{outline:2px solid var(--accent-hover)}
 .welcome{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(4,20,18,.92)}
+.welcome[hidden]{display:none}
 .welcome .card{max-width:480px;width:100%;padding:30px 24px;text-align:center}
 .offline{display:none;background:var(--warning);color:#1a1508;text-align:center;padding:8px;font-weight:700;font-size:.85rem}
 .offline.show{display:block}
