@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b3d36">
+<meta name="description" content="Free 1st Year MBBS past paper MCQs for Faisalabad Medical University (FMU) students. 3,113 MCQs, 37 papers, with explanations. Developed by Dr. Habib Ullah Batch 30 FMU.">
+<title>FMU Quiz — 1st Year MBBS Past Papers</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="offline" id="offlineBar" role="status">You are offline — the question bank still works.</div>
+
+<div class="welcome" id="welcome" hidden>
+  <div class="card">
+    <p class="gold" style="font-weight:700">Bismillah-ir-Rahman-ir-Rahim</p>
+    <h2 style="margin:12px 0">FMU Quiz</h2>
+    <p class="text-muted">Allahumma salli ala Muhammadin wa ala aali Muhammad.</p>
+    <p style="margin:16px 0">Free past-paper MCQs for 1st Year MBBS students of Faisalabad Medical University.</p>
+    <button class="btn btn-accent btn-block" id="welcomeStart">Start studying</button>
+    <button class="btn btn-ghost btn-block mt-2" id="welcomeSkip">Skip — do not show again</button>
+  </div>
+</div>
+
+<header class="topbar">
+  <div class="container topbar-inner">
+    <div class="brand">
+      <div class="brand-icon">FQ</div>
+      <div class="brand-text"><strong>FMU Quiz</strong><span>1st Year MBBS · Test version</span></div>
+    </div>
+    <button class="btn btn-ghost btn-sm" id="themeToggle" aria-label="Toggle light and dark mode">◐</button>
+  </div>
+</header>
+
+<main class="container" id="app" aria-live="polite"></main>
+
+<nav class="bottomnav" aria-label="Main">
+  <button data-view="home" class="active">Home</button>
+  <button data-view="papers">Papers</button>
+  <button data-view="chapters">Chapters</button>
+  <button data-view="review">Review</button>
+  <button data-view="progress">Progress</button>
+</nav>
+
+<script src="questions.js"></script>
+<script src="app.js"></script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
