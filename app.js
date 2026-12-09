@@ -88,11 +88,7 @@ function recordAnswer(r,chosen){
 }
 
 /* ---------- views ---------- */
-function modeRow(){
-  return '<div class="mode-row" role="group" aria-label="Quiz mode">'
-  +'<button class="btn '+(mode==="learn"?"btn-accent active":"btn-ghost")+'" data-mode="learn">Learn mode</button>'
-  +'<button class="btn '+(mode==="exam"?"btn-accent active":"btn-ghost")+'" data-mode="exam">Exam mode</button></div>';
-}
+function modeRow(){return '';}
 function bindMode(){document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});}
 function startQuiz(title,refs,startAt){
   if(!refs.length){alert("No questions here yet.");return;}
@@ -142,7 +138,7 @@ function renderHome(){
     while(picked.length<20&&pool.length){n=(n*1103515245+12345)%2147483648;picked.push(pool.splice(n%pool.length,1)[0]);}
     startQuiz("Daily 20",picked);
   };
-  const c=$("#continueBtn");if(c)c.onclick=()=>{mode=S.session.mode||"learn";startQuiz(S.session.title,S.session.ids.map(id=>byId[id]).filter(Boolean),S.session.index||0);};
+  const c=$("#continueBtn");if(c)c.onclick=()=>{mode="learn";startQuiz(S.session.title,S.session.ids.map(id=>byId[id]).filter(Boolean),S.session.index||0);};
 }
 function renderPapers(filter){
   let html='<h2 class="section-title">Past Papers</h2><p class="text-muted">'+PAPER_NAMES.length+' papers · grouped by batch · paper order preserved</p>'
@@ -196,7 +192,7 @@ function renderQuiz(){
   const r=byId[quiz.ids[quiz.index]],q=r.q,chosen=quiz.answers[r.id];
   const revealed=quiz.mode==="learn"&&chosen!==undefined;
   const bookmarked=S.bookmarks.includes(r.id),flagged=quiz.flags.has(r.id);
-  let html='<div class="flex-between mt-3"><span class="text-muted">'+esc(quiz.title)+'</span><span class="chip">'+(quiz.mode==="exam"?"Exam mode":"Learn mode")+'</span></div>'
+  let html='<div class="flex-between mt-3"><span class="text-muted">'+esc(quiz.title)+'</span></div>'
   +'<p class="text-muted mt-2">Question '+(quiz.index+1)+' of '+quiz.ids.length+' · '+esc(q.subject)+'</p>'
   +'<div class="progressbar"><i style="width:'+Math.round(100*(quiz.index+1)/quiz.ids.length)+'%"></i></div>'
   +'<section class="card" style="padding:22px"><p style="font-size:1.12rem;line-height:1.55">'+esc(q.q)+'</p>'
@@ -361,9 +357,6 @@ function bindQuizMate(){
   btn.onclick=()=>{
     const out=$("#qmOut"),raw=$("#qmInput").value.trim(),q=raw.toLowerCase();
     if(!q){out.innerHTML='<p class="text-muted">Type a topic, paper or chapter name.</p>';return;}
-    if(quiz&&quiz.mode==="exam"&&!quiz.finished){
-      out.innerHTML='<p>Exam mode is running, so QuizMate cannot reveal answers. Finish the exam first.</p>';return;
-    }
     if(q.includes("developer")||q.includes("who made")||q.includes("who developed")){
       out.innerHTML='<p>FMU Quiz was developed by <strong>Dr. Habib Ullah Batch 30 FMU</strong>.</p>';return;
     }

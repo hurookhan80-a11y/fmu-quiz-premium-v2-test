@@ -21,7 +21,7 @@ assert(html.includes("Dr. Habib Ullah Batch 30 FMU"),"credit in index");
 assert(app.includes("Dr. Habib Ullah Batch 30 FMU"),"credit in app");
 assert(!app.includes("slice(0, Math.min(40"),"no forced max-40");
 assert(app.includes("Due for Review")&&app.includes("Weak Areas")&&app.includes("Download my mistakes"),"SRS/weak/mistake download present");
-assert(app.includes("Exam mode is running"),"QuizMate exam guard present");
+assert(!app.includes("Learn mode")&&!app.includes("Exam mode"),"no learn/exam mode UI");
 const manifest=JSON.parse(fs.readFileSync(path.join(root,"manifest.json"),"utf8"));
 assert(manifest.start_url==="./"&&manifest.icons.length===2,"manifest ok");
 console.log("ALL CHECKS PASSED");

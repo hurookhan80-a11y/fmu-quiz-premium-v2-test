@@ -532,7 +532,7 @@ input:focus {
 }
 
 /* v2 test additions */
-body{padding-bottom:92px}
+body{padding-bottom:140px}
 .hero{padding:26px 22px;margin:18px 0;background:linear-gradient(135deg,rgba(15,118,110,.35),rgba(212,168,83,.12))}
 .hero h1{font-size:1.9rem;margin:6px 0}
 .gold{color:var(--accent)}
@@ -542,8 +542,8 @@ body{padding-bottom:92px}
 .list-card span{color:var(--text-secondary);font-size:.88rem}
 .section-title{font-family:var(--font-serif);font-size:1.35rem;margin:24px 0 8px}
 .batch-title{color:var(--accent);font-weight:700;margin:20px 0 4px}
-.bottomnav{position:fixed;left:12px;right:12px;bottom:12px;z-index:90;display:flex;justify-content:space-around;padding:10px 4px;border-radius:22px;background:var(--bg-elevated);border:1px solid var(--border);box-shadow:var(--shadow)}
-.bottomnav button{background:none;border:none;color:var(--text-secondary);font:600 .78rem var(--font-sans);padding:8px 10px;border-radius:14px;cursor:pointer}
+.bottomnav{position:fixed;left:12px;right:12px;bottom:12px;z-index:90;display:flex;justify-content:space-between;padding:8px 4px;border-radius:22px;background:var(--bg2,#0c2e29);border:1px solid var(--border);box-shadow:var(--shadow)}
+.bottomnav button{flex:1;background:none;border:none;color:var(--text-secondary);font:600 .72rem var(--font-sans);padding:8px 2px;border-radius:14px;cursor:pointer;white-space:nowrap}
 .bottomnav button.active{color:var(--accent);background:var(--accent-soft)}
 .progressbar{height:8px;background:var(--bg-secondary);border-radius:99px;overflow:hidden;margin:10px 0}
 .progressbar i{display:block;height:100%;background:linear-gradient(90deg,var(--primary),var(--accent));transition:width .3s}
