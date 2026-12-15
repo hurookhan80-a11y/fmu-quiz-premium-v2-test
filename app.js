@@ -105,7 +105,7 @@ function bindMode(){document.querySelectorAll("[data-mode]").forEach(b=>b.onclic
 function startQuiz(title,refs,startAt){
   if(!refs.length){alert("No questions here yet.");return;}
   quiz={title,ids:refs.map(r=>r.id),index:startAt||0,answers:{},flags:new Set(S.flags),mode,started:Date.now(),finished:false};
-  S.session={title,ids:quiz.ids,index:quiz.index,mode};save();
+  persistSession();
   view="quiz";render();
 }
 function render(){
@@ -126,7 +126,7 @@ function renderHome(){
   +'<div class="stat-card"><div class="stat-value">'+PAPER_NAMES.length+'</div><div class="stat-label">Papers</div></div>'
   +'<div class="stat-card"><div class="stat-value">'+PRACTICE.length+'</div><div class="stat-label">Practice MCQs</div></div></div></section>'
   +modeRow()
-  +(S.session&&S.session.ids&&S.session.ids.length?'<button class="card list-card" id="continueBtn"><strong>Continue where you left off</strong><span>'+esc(S.session.title)+' · Question '+((S.session.index||0)+1)+' of '+S.session.ids.length+'</span></button>':"")
+  +(validSession()?'<div class="card list-card" style="cursor:default"><strong>Continue where you left off</strong><span>'+esc(S.session.title)+' · Question '+((S.session.index||0)+1)+' of '+S.session.ids.length+' · '+Object.keys(S.session.answers||{}).length+' answered</span><div class="flex gap-2 mt-3"><button class="btn btn-primary" id="continueBtn" style="flex:1">Resume quiz</button><button class="btn btn-ghost" id="discardBtn">Discard</button></div></div>':"")
   +'<div class="grid2"><button class="card list-card" id="dueBtn"><strong>Due for Review</strong><span>'+due+' questions waiting</span></button>'
   +'<button class="card list-card" id="weakBtn"><strong>Weak Areas</strong><span>'+(weak?esc(weak.k)+' · '+weak.acc+"%":"Answer MCQs to find weak chapters")+'</span></button></div>'
   +'<button class="btn btn-primary btn-block" id="dailyBtn">Daily goal: '+done+' / 20 MCQs — start 20</button>'
@@ -151,7 +151,8 @@ function renderHome(){
     while(picked.length<20&&pool.length){n=(n*1103515245+12345)%2147483648;picked.push(pool.splice(n%pool.length,1)[0]);}
     startQuiz("Daily 20",picked);
   };
-  const c=$("#continueBtn");if(c)c.onclick=()=>{mode="learn";startQuiz(S.session.title,S.session.ids.map(id=>byId[id]).filter(Boolean),S.session.index||0);};
+  const c=$("#continueBtn");if(c)c.onclick=resumeQuiz;
+  const d=$("#discardBtn");if(d)d.onclick=()=>{S.session=null;save();render();};
 }
 function renderPapers(filter){
   let html='<h2 class="section-title">Past Papers</h2><p class="text-muted">'+PAPER_NAMES.length+' papers · grouped by batch · paper order preserved</p>'
@@ -246,7 +247,26 @@ function renderQuiz(){
   const fb=$("#finishBtn")||$("#finishBtn2");if(fb)fb.onclick=finishQuiz;
   const fb2=$("#finishBtn2");if(fb2&&fb2!==fb)fb2.onclick=finishQuiz;
 }
-function persistSession(){if(quiz){S.session={title:quiz.title,ids:quiz.ids,index:quiz.index,mode:quiz.mode};save();}}
+function persistSession(){if(quiz&&!quiz.finished){S.session={title:quiz.title,ids:quiz.ids,index:quiz.index,answers:quiz.answers,mode:quiz.mode,started:quiz.started};save();}}
+function validSession(){
+  const ses=S.session;
+  if(!ses||!Array.isArray(ses.ids)||!ses.ids.length||typeof ses.title!=="string")return false;
+  if(!ses.ids.every(id=>byId[id])){S.session=null;save();return false;}
+  ses.index=Math.min(Math.max(0,ses.index||0),ses.ids.length-1);
+  const answers={};
+  Object.entries(ses.answers||{}).forEach(([id,val])=>{
+    if(byId[id]&&typeof val==="number"&&val>=0&&val<byId[id].q.options.length)answers[id]=val;
+  });
+  ses.answers=answers;
+  return true;
+}
+function resumeQuiz(){
+  if(!validSession()){render();return;}
+  const ses=S.session;
+  mode=ses.mode==="exam"?"exam":"learn";
+  quiz={title:ses.title,ids:ses.ids.slice(),index:ses.index||0,answers:Object.assign({},ses.answers),flags:new Set(S.flags),mode,started:ses.started||Date.now(),finished:false};
+  view="quiz";render();
+}
 function answer(i){
   const r=byId[quiz.ids[quiz.index]];
   if(quiz.mode==="learn"&&quiz.answers[r.id]!==undefined)return;
