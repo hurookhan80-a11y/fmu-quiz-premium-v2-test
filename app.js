@@ -126,7 +126,7 @@ function renderHome(){
   +'<div class="stat-card"><div class="stat-value">'+PAPER_NAMES.length+'</div><div class="stat-label">Papers</div></div>'
   +'<div class="stat-card"><div class="stat-value">'+PRACTICE.length+'</div><div class="stat-label">Practice MCQs</div></div></div></section>'
   +modeRow()
-  +(validSession()?'<div class="card list-card" style="cursor:default"><strong>Continue where you left off</strong><span>'+esc(S.session.title)+' · Question '+((S.session.index||0)+1)+' of '+S.session.ids.length+' · '+Object.keys(S.session.answers||{}).length+' answered</span><div class="flex gap-2 mt-3"><button class="btn btn-primary" id="continueBtn" style="flex:1">Resume quiz</button><button class="btn btn-ghost" id="discardBtn">Discard</button></div></div>':"")
+  +(validSession()?'<div class="card list-card" style="cursor:default"><strong>Continue where you left off</strong><span>'+esc(S.session.title)+' · Question '+((S.session.index||0)+1)+' of '+S.session.ids.length+' · '+Object.keys(S.session.answers||{}).length+' answered</span><div class="flex gap-2 mt-3"><button class="btn btn-accent" id="continueBtn" style="flex:1">Resume quiz</button><button class="btn btn-ghost" id="discardBtn">Discard</button></div></div>':"")
   +'<div class="grid2"><button class="card list-card" id="dueBtn"><strong>Due for Review</strong><span>'+due+' questions waiting</span></button>'
   +'<button class="card list-card" id="weakBtn"><strong>Weak Areas</strong><span>'+(weak?esc(weak.k)+' · '+weak.acc+"%":"Answer MCQs to find weak chapters")+'</span></button></div>'
   +'<button class="btn btn-primary btn-block" id="dailyBtn">Daily goal: '+done+' / 20 MCQs — start 20</button>'
