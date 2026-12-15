@@ -1,4 +1,4 @@
-const CACHE_NAME = "fmu-quiz-v2-test-8";
+const CACHE_NAME = "fmu-quiz-v2-test-9";
 const ASSETS = ["./","./index.html","./style.css?v=7","./app.js?v=7","./questions.js?v=8","./manifest.json","./icons/icon-192.png","./icons/icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
