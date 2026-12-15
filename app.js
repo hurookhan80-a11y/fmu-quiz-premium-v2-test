@@ -42,8 +42,14 @@ function groupLabel(g){
 }
 /* ---------- state ---------- */
 const KEY="fmuQuizV2Test";
-let S={theme:"dark",welcomeSeen:false,mistakes:{},bookmarks:[],flags:[],srs:{},stats:{attempted:0,correct:0,bySubject:{},byChapter:{}},daily:{},streak:{last:"",count:0},session:null};
+let S={theme:"dark",welcomeSeen:false,mistakes:{},bookmarks:[],flags:[],srs:{},attempts:{},days:{},sessions:[],stats:{attempted:0,correct:0,bySubject:{},byChapter:{},byPaper:{}},daily:{},streak:{last:"",count:0,best:0},session:null};
 try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw));}catch(e){}
+/* dashboard records: fill defaults for older saves, keep everything already stored */
+S.attempts=S.attempts||{};S.days=S.days||{};S.sessions=Array.isArray(S.sessions)?S.sessions:[];
+S.stats=S.stats||{attempted:0,correct:0,bySubject:{},byChapter:{},byPaper:{}};
+S.stats.bySubject=S.stats.bySubject||{};S.stats.byChapter=S.stats.byChapter||{};S.stats.byPaper=S.stats.byPaper||{};
+S.streak=S.streak||{last:"",count:0,best:0};S.streak.best=Math.max(S.streak.best||0,S.streak.count||0);
+Object.entries(S.daily||{}).forEach(([d,n])=>{if(!S.days[d])S.days[d]={attempted:n,correct:null,seconds:0};});
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 const today=()=>new Date().toISOString().slice(0,10);
 function applyTheme(){document.documentElement.dataset.theme=S.theme==="light"?"light":"dark";}
@@ -72,6 +78,11 @@ function recordAnswer(r,chosen){
   const ck=r.q.subject+" · "+chapterLabel(r.q);
   const bc=S.stats.byChapter[ck]||(S.stats.byChapter[ck]={attempted:0,correct:0});
   bc.attempted++;if(ok)bc.correct++;
+  paperNames(r.q).forEach(pn=>{const bp=S.stats.byPaper[pn]||(S.stats.byPaper[pn]={attempted:0,correct:0});bp.attempted++;if(ok)bp.correct++;});
+  const at=S.attempts[r.id]||(S.attempts[r.id]={seen:0,right:0,wrong:0,last:""});
+  at.seen++;if(ok)at.right++;else at.wrong++;at.last=today();
+  const dy=S.days[today()]||(S.days[today()]={attempted:0,correct:0,seconds:0});
+  dy.attempted++;if(dy.correct==null)dy.correct=0;if(ok)dy.correct++;
   if(ok)delete S.mistakes[r.id];else S.mistakes[r.id]=chosen;
   /* SM-2 lite */
   const s=S.srs[r.id]||{ease:2.5,interval:0,reps:0,due:0};
@@ -83,6 +94,7 @@ function recordAnswer(r,chosen){
   if(S.streak.last!==t){
     const y=new Date(Date.now()-864e5).toISOString().slice(0,10);
     S.streak.count=S.streak.last===y?S.streak.count+1:1;S.streak.last=t;
+    S.streak.best=Math.max(S.streak.best||0,S.streak.count);
   }
   save();return ok;
 }
@@ -118,6 +130,7 @@ function renderHome(){
   +'<div class="grid2"><button class="card list-card" id="dueBtn"><strong>Due for Review</strong><span>'+due+' questions waiting</span></button>'
   +'<button class="card list-card" id="weakBtn"><strong>Weak Areas</strong><span>'+(weak?esc(weak.k)+' · '+weak.acc+"%":"Answer MCQs to find weak chapters")+'</span></button></div>'
   +'<button class="btn btn-primary btn-block" id="dailyBtn">Daily goal: '+done+' / 20 MCQs — start 20</button>'
+  +'<button class="card list-card" data-go="progress"><strong>My Dashboard</strong><span>Where you stand · revision queue · last 14 days</span></button>'
   +'<h2 class="section-title">Browse</h2>'
   +'<button class="card list-card" data-go="papers"><strong>Past Papers</strong><span>Batch 30 · 29 · 28 · 27 · Other Papers</span></button>'
   +'<button class="card list-card" data-go="chapters"><strong>Chapters</strong><span>General Anatomy first, then Gross Anatomy with BD Chaurasia + KLM</span></button>'
@@ -245,6 +258,17 @@ function finishQuiz(){
   if(quiz.mode==="exam"){
     quiz.ids.forEach(id=>{if(quiz.answers[id]!==undefined)recordAnswer(byId[id],quiz.answers[id]);});
   }
+  if(!quiz.finished){
+    const attempted=quiz.ids.filter(id=>quiz.answers[id]!==undefined).length;
+    const correct=quiz.ids.filter(id=>quiz.answers[id]===byId[id].q.answer).length;
+    const seconds=Math.max(0,Math.round((Date.now()-quiz.started)/1000));
+    if(attempted>0){
+      S.sessions.unshift({ts:new Date().toISOString(),title:quiz.title,total:quiz.ids.length,attempted,correct,seconds});
+      S.sessions=S.sessions.slice(0,50);
+      const dy=S.days[today()]||(S.days[today()]={attempted:0,correct:0,seconds:0});
+      dy.seconds=(dy.seconds||0)+seconds;
+    }
+  }
   quiz.finished=true;S.session=null;save();view="result";render();
 }
 function renderResult(){
@@ -260,7 +284,8 @@ function renderResult(){
   +'<div class="stat-card"><div class="stat-value" style="color:var(--error)">'+(attempted-correct)+'</div><div class="stat-label">Wrong</div></div>'
   +'<div class="stat-card"><div class="stat-value">'+pct+'%</div><div class="stat-label">Score</div></div></div>'
   +'<div class="progressbar"><i style="width:'+pct+'%"></i></div>'
-  +'<button class="btn btn-primary btn-block mt-3" id="reviewWrong">Review mistakes</button>'
+  +'<button class="btn btn-primary btn-block mt-3" id="seeProgress">See progress →</button>'
+  +'<button class="btn btn-ghost btn-block mt-2" id="reviewWrong">Review mistakes</button>'
   +'<button class="btn btn-ghost btn-block mt-2" id="shareBtn">Share progress</button>'
   +'<button class="btn btn-ghost btn-block mt-2" id="homeBtn">Back to Home</button>'
   +'<h3 class="section-title">Answer review</h3>'
@@ -270,6 +295,7 @@ function renderResult(){
     +'<p>Correct: '+"ABCDE"[q.answer]+'. '+esc(q.options[q.answer])+'</p>'
     +'<p class="text-muted">'+esc(q.explanation||"Explanation not confirmed.")+'</p></div>';}).join("")
   +credit();
+  $("#seeProgress").onclick=()=>{view="progress";render();};
   $("#reviewWrong").onclick=()=>{view="review";render();};
   $("#homeBtn").onclick=()=>{view="home";render();};
   $("#shareBtn").onclick=async()=>{
@@ -312,28 +338,163 @@ function renderReview(){
     a.download="fmu-quiz-my-mistakes.txt";a.click();URL.revokeObjectURL(a.href);
   };
 }
+/* ---------- Student dashboard (Progress tab) ---------- */
+let dashTab="subject";
+const DAILY_GOAL=20;
+function dayKey(offset){return new Date(Date.now()-offset*864e5).toISOString().slice(0,10);}
+function fmtTime(sec){sec=sec||0;if(sec<60)return sec+"s";const m=Math.round(sec/60);return m<60?m+"m":Math.floor(m/60)+"h "+(m%60)+"m";}
+function shuffle(arr){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function accRow(label,sub,attempted,correct,drillAttr){
+  const p=attempted?Math.round(100*correct/attempted):null;
+  return '<div class="dash-row"><div class="dash-row-main"><div class="flex-between"><strong>'+esc(label)+'</strong>'
+  +'<span class="dash-acc">'+(p==null?"Not started":p+"%")+'</span></div>'
+  +'<div class="progressbar" role="img" aria-label="'+esc(label)+' accuracy '+(p==null?"not started":p+" percent")+'"><i style="width:'+(p||0)+'%"></i></div>'
+  +'<span class="text-muted dash-sub">'+esc(sub)+'</span></div>'
+  +(drillAttr?'<button class="btn btn-ghost btn-sm dash-drill" '+drillAttr+'>Drill 20</button>':"")+'</div>';
+}
+function drillRefs(refs,n){
+  const unseen=refs.filter(r=>!S.attempts[r.id]);
+  const wrong=refs.filter(r=>S.mistakes[r.id]!==undefined);
+  const rest=refs.filter(r=>S.attempts[r.id]&&S.mistakes[r.id]===undefined);
+  return shuffle(wrong).concat(shuffle(unseen),shuffle(rest)).slice(0,n||20);
+}
+function todaysMix(){
+  const due=shuffle(dueRefs()).slice(0,7);
+  const weakKeys=weakChapters().slice(0,3).map(x=>x.k);
+  const weak=shuffle(ALL.filter(r=>weakKeys.includes(r.q.subject+" · "+chapterLabel(r.q))&&!due.includes(r))).slice(0,7);
+  const unseen=shuffle(ALL.filter(r=>!S.attempts[r.id]&&!due.includes(r)&&!weak.includes(r)));
+  const picked=due.concat(weak,unseen).slice(0,DAILY_GOAL);
+  if(picked.length<DAILY_GOAL)picked.push(...shuffle(ALL.filter(r=>!picked.includes(r))).slice(0,DAILY_GOAL-picked.length));
+  return picked;
+}
 function renderProgress(){
-  const done=S.daily[today()]||0,acc=S.stats.attempted?Math.round(100*S.stats.correct/S.stats.attempted):0;
-  const weak=weakChapters().slice(0,5);
-  app.innerHTML='<h2 class="section-title">Progress</h2>'
-  +'<div class="stats-grid"><div class="stat-card"><div class="stat-value">'+done+'/20</div><div class="stat-label">Daily goal</div></div>'
-  +'<div class="stat-card"><div class="stat-value">'+S.streak.count+'</div><div class="stat-label">Day streak</div></div>'
-  +'<div class="stat-card"><div class="stat-value">'+acc+'%</div><div class="stat-label">Accuracy</div></div></div>'
-  +'<div class="progressbar"><i style="width:'+Math.min(100,done*5)+'%"></i></div>'
-  +'<p class="text-muted">'+S.stats.attempted+' attempted · '+S.stats.correct+' correct · '+dueRefs().length+' due for review</p>'
-  +'<h3 class="section-title">Accuracy by subject</h3>'
-  +(Object.keys(S.stats.bySubject).length?Object.entries(S.stats.bySubject).map(([s,v])=>{
-      const p=v.attempted?Math.round(100*v.correct/v.attempted):0;
-      return '<div class="bar-row"><div class="flex-between"><span>'+esc(s)+'</span><strong>'+p+'%</strong></div><div class="progressbar"><i style="width:'+p+'%"></i></div></div>';
-    }).join(""):'<p class="text-muted">Answer MCQs to see subject accuracy.</p>')
-  +'<h3 class="section-title">Weak chapters</h3>'
-  +(weak.length?weak.map(w=>'<div class="card list-card"><strong>'+esc(w.k)+'</strong><span>'+w.acc+'% · '+w.attempted+' attempted</span></div>').join("")
-    :'<p class="text-muted">Weak chapters appear after at least 5 attempts in a chapter.</p>')
-  +'<h3 class="section-title">Your data</h3>'
-  +'<button class="btn btn-ghost btn-block" id="exportBtn">Export progress</button>'
+  const t=today(),day=S.days[t]||{attempted:0,correct:0,seconds:0};
+  const done=day.attempted||0;
+  const acc=S.stats.attempted?Math.round(100*S.stats.correct/S.stats.attempted):0;
+  const totalSeconds=Object.values(S.days).reduce((a,d)=>a+(d.seconds||0),0);
+  const due=dueRefs();
+  const now=Date.now();
+  const queue=Object.entries(S.srs).map(([id,v])=>({r:byId[id],due:v.due})).filter(x=>x.r).sort((a,b)=>a.due-b.due);
+  const dueToday=queue.filter(x=>x.due<=now).length;
+  const dueTomorrow=queue.filter(x=>x.due>now&&x.due<=now+864e5).length;
+  const dueLater=queue.length-dueToday-dueTomorrow;
+  const mistakes=Object.keys(S.mistakes).filter(id=>byId[id]).length;
+  const ringPct=Math.min(100,Math.round(100*done/DAILY_GOAL));
+  const ringC=2*Math.PI*34;
+  let html='<div class="flex-between mt-3"><h2 class="section-title" style="margin:0">My Dashboard</h2>'
+  +'<span class="chip" aria-live="polite">'+S.streak.count+'-day streak'+(S.streak.best>S.streak.count?' · best '+S.streak.best:"")+'</span></div>'
+  +'<p class="text-muted">Stored on this device only · no account, no server</p>';
+  if(!S.stats.attempted){
+    html+='<section class="card hero"><h3>Start your first quiz</h3><p class="text-muted">Your accuracy, weak chapters and revision queue will appear here after you answer MCQs. Nothing is shown until it is real.</p>'
+    +'<button class="btn btn-accent btn-block mt-3" id="dashStart">Start today\'s '+DAILY_GOAL+'</button></section>';
+  }else{
+    html+='<section class="card dash-today"><div class="dash-ring" role="img" aria-label="'+done+' of '+DAILY_GOAL+' questions done today">'
+    +'<svg viewBox="0 0 84 84" width="84" height="84"><circle cx="42" cy="42" r="34" class="ring-bg"/><circle cx="42" cy="42" r="34" class="ring-fg" stroke-dasharray="'+ringC.toFixed(1)+'" stroke-dashoffset="'+(ringC*(1-ringPct/100)).toFixed(1)+'"/></svg>'
+    +'<div class="dash-ring-text"><strong>'+done+' / '+DAILY_GOAL+'</strong><span>today</span></div></div>'
+    +'<div class="dash-tiles">'
+    +'<div class="stat-card"><div class="stat-value">'+S.stats.attempted.toLocaleString()+'</div><div class="stat-label">Attempted</div></div>'
+    +'<div class="stat-card"><div class="stat-value">'+acc+'%</div><div class="stat-label">Accuracy</div></div>'
+    +'<div class="stat-card"><div class="stat-value">'+fmtTime(totalSeconds)+'</div><div class="stat-label">Practice time</div></div>'
+    +'</div></section>'
+    +'<div class="grid2"><button class="btn btn-primary" id="dashStart">Start today\'s '+DAILY_GOAL+'</button>'
+    +'<button class="btn btn-accent" id="dashDue" '+(due.length?"":"disabled")+'>Revise due ('+due.length+')</button></div>';
+  }
+  /* Where you stand */
+  html+='<h3 class="section-title">Where you stand</h3>'
+  +'<div class="dash-tabs" role="tablist">'
+  +[["subject","By subject"],["chapter","Weakest chapters"],["paper","By paper"]].map(([k,label])=>
+    '<button role="tab" aria-selected="'+(dashTab===k)+'" class="'+(dashTab===k?"active":"")+'" data-dtab="'+k+'">'+label+'</button>').join("")
+  +'</div><section class="card dash-card">';
+  if(dashTab==="subject"){
+    html+=CHAPTER_SUBJECTS.map(sub=>{
+      const bank=ALL.filter(r=>r.q.subject===sub).length;
+      if(!bank)return "";
+      const v=S.stats.bySubject[sub]||{attempted:0,correct:0};
+      const seen=ALL.filter(r=>r.q.subject===sub&&S.attempts[r.id]).length;
+      return accRow(sub,v.attempted+" answered · "+seen+" of "+bank+" questions seen",v.attempted,v.correct,'data-drill-subject="'+esc(sub)+'"');
+    }).join("");
+  }else if(dashTab==="chapter"){
+    const weak=weakChapters().slice(0,5);
+    html+=weak.length?weak.map(w=>accRow(w.k,w.attempted+" attempted · "+w.correct+" correct",w.attempted,w.correct,'data-drill-chapter="'+esc(w.k)+'"')).join("")
+      :'<p class="text-muted">Weak chapters appear after at least 5 attempts in a chapter.</p>';
+  }else{
+    html+=BATCH_ORDER.map(batch=>{
+      const papers=PAPER_NAMES.filter(p=>batchOf(p)===batch);
+      if(!papers.length)return "";
+      return '<div class="batch-title">'+batch+' Papers</div>'+papers.map(p=>{
+        const bank=PAST.filter(r=>paperNames(r.q).includes(p)).length;
+        const v=S.stats.byPaper[p]||{attempted:0,correct:0};
+        const seen=PAST.filter(r=>paperNames(r.q).includes(p)&&S.attempts[r.id]).length;
+        return accRow(p,seen+" of "+bank+" questions seen · "+v.attempted+" answered",v.attempted,v.correct,'data-drill-paper="'+esc(p)+'"');
+      }).join("");
+    }).join("");
+  }
+  html+='</section>';
+  /* Revision queue */
+  html+='<h3 class="section-title">Revision queue</h3><section class="card dash-card">'
+  +'<p class="text-muted">Wrong answers come back until you get them right. Correct answers return after 1, then 3, then more days.</p>'
+  +'<div class="dash-badges" aria-live="polite">'
+  +'<span class="chip">Due now: '+dueToday+'</span><span class="chip">Due in 1 day: '+dueTomorrow+'</span><span class="chip">Later: '+dueLater+'</span></div>'
+  +'<p class="mt-2">'+mistakes+' mistakes saved · '+S.bookmarks.length+' bookmarks</p>'
+  +(queue.length?queue.slice(0,5).map(x=>'<div class="dash-queue-row"><span>'+esc(x.r.q.subject)+' — '+esc(x.r.q.q.slice(0,90))+(x.r.q.q.length>90?"…":"")+'</span>'
+    +'<span class="chip">'+(x.due<=now?"due now":"in "+Math.max(1,Math.ceil((x.due-now)/864e5))+"d")+'</span></div>').join(""):"")
+  +'<div class="grid2"><button class="btn btn-primary" id="dashClear" '+(due.length?"":"disabled")+'>Clear the queue ('+due.length+')</button>'
+  +'<button class="btn btn-ghost" id="dashReview">See mistakes &amp; bookmarks</button></div></section>';
+  /* Last 14 days */
+  const last14=[];for(let i=13;i>=0;i--){const d=dayKey(i);last14.push({d,...(S.days[d]||{attempted:0,correct:null})});}
+  const accDays=last14.filter(d=>d.attempted>0&&d.correct!=null);
+  html+='<h3 class="section-title">Last 14 days</h3><section class="card dash-card">';
+  if(accDays.length>=3){
+    const W=320,H=90,pad=8;
+    const pts=last14.map((d,i)=>{
+      const x=pad+i*(W-2*pad)/13;
+      const a=d.attempted>0&&d.correct!=null?Math.round(100*d.correct/d.attempted):null;
+      return {x,a,d:d.d,attempted:d.attempted};
+    });
+    const line=pts.filter(p=>p.a!=null).map(p=>p.x.toFixed(1)+","+(H-10-(p.a/100)*(H-24)).toFixed(1)).join(" ");
+    const best=accDays.reduce((b,d)=>{const a=Math.round(100*d.correct/d.attempted);return a>b.a?{d:d.d,a}:b;},{d:"",a:-1});
+    html+='<p class="text-muted">Accuracy per day</p>'
+    +'<svg class="dash-spark" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Accuracy over the last 14 days. Best day '+best.d+' at '+best.a+' percent.">'
+    +'<polyline points="'+line+'" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>'
+    +pts.filter(p=>p.a!=null).map(p=>'<circle cx="'+p.x.toFixed(1)+'" cy="'+(H-10-(p.a/100)*(H-24)).toFixed(1)+'" r="3" fill="var(--accent)"><title>'+p.d+': '+p.a+'% · '+p.attempted+' attempted</title></circle>').join("")
+    +'</svg>'
+    +'<div class="flex-between text-muted dash-sub"><span>'+last14[0].d+'</span><span>'+last14[13].d+'</span></div>'
+    +'<p class="mt-2">Best day: <strong>'+best.d+'</strong> ('+best.a+'% accuracy)</p>';
+  }else{
+    html+='<p class="text-muted">Your 14-day trend appears after 3 days of practice. Come back tomorrow — today counts.</p>'
+    +'<p class="mt-2">'+last14.reduce((a,d)=>a+(d.attempted||0),0)+' questions attempted in the last 14 days.</p>';
+  }
+  if(S.sessions.length){
+    const ls=S.sessions[0];
+    html+='<p class="text-muted mt-2">Last session: '+esc(ls.title)+' · '+ls.correct+'/'+ls.attempted+' correct · '+fmtTime(ls.seconds)+'</p>';
+  }
+  html+='</section>';
+  /* Your data */
+  html+='<h3 class="section-title">Your data</h3><section class="card dash-card">'
+  +'<p class="text-muted">Progress lives in this browser only. Clearing site data erases it, so keep a backup file if your streak matters to you.</p>'
+  +'<button class="btn btn-ghost btn-block mt-2" id="exportBtn">Export progress</button>'
   +'<label class="btn btn-ghost btn-block mt-2" for="importFile">Import progress</label>'
   +'<input type="file" id="importFile" accept="application/json" hidden>'
+  +'<button class="btn btn-ghost btn-block mt-2 dash-danger" id="resetBtn">Reset progress</button></section>'
   +credit();
+  app.innerHTML=html;
+  const startBtn=$("#dashStart");if(startBtn)startBtn.onclick=()=>startQuiz("Today's "+DAILY_GOAL,todaysMix());
+  const dueBtn=$("#dashDue");if(dueBtn)dueBtn.onclick=()=>startQuiz("Due for Review",dueRefs());
+  const clearBtn=$("#dashClear");if(clearBtn)clearBtn.onclick=()=>startQuiz("Due for Review",dueRefs());
+  $("#dashReview").onclick=()=>{view="review";render();};
+  document.querySelectorAll("[data-dtab]").forEach(b=>b.onclick=()=>{dashTab=b.dataset.dtab;render();});
+  document.querySelectorAll("[data-drill-subject]").forEach(b=>b.onclick=()=>{
+    const sub=b.dataset.drillSubject;
+    startQuiz("Drill · "+sub,drillRefs(ALL.filter(r=>r.q.subject===sub)));
+  });
+  document.querySelectorAll("[data-drill-chapter]").forEach(b=>b.onclick=()=>{
+    const k=b.dataset.drillChapter;
+    startQuiz("Drill · "+k,drillRefs(ALL.filter(r=>r.q.subject+" · "+chapterLabel(r.q)===k)));
+  });
+  document.querySelectorAll("[data-drill-paper]").forEach(b=>b.onclick=()=>{
+    const p=b.dataset.drillPaper;
+    startQuiz("Drill · "+p,drillRefs(PAST.filter(r=>paperNames(r.q).includes(p))));
+  });
   $("#exportBtn").onclick=()=>{
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}));
@@ -341,7 +502,13 @@ function renderProgress(){
   };
   $("#importFile").onchange=e=>{
     const f=e.target.files[0];if(!f)return;
-    f.text().then(t=>{try{S=Object.assign(S,JSON.parse(t));save();applyTheme();render();alert("Progress imported.");}catch(err){alert("That file could not be imported.");}});
+    f.text().then(t=>{try{const data=JSON.parse(t);S=Object.assign(S,data);save();applyTheme();render();alert("Progress imported.");}catch(err){alert("That file could not be imported.");}});
+  };
+  $("#resetBtn").onclick=()=>{
+    if(!confirm("Reset all progress on this device? Mistakes, streak and dashboard data will be erased. This cannot be undone."))return;
+    const keep={theme:S.theme,welcomeSeen:S.welcomeSeen};
+    S={theme:keep.theme,welcomeSeen:keep.welcomeSeen,mistakes:{},bookmarks:[],flags:[],srs:{},attempts:{},days:{},sessions:[],stats:{attempted:0,correct:0,bySubject:{},byChapter:{},byPaper:{}},daily:{},streak:{last:"",count:0,best:0},session:null};
+    save();render();
   };
 }
 /* ---------- QuizMate helper (English, bank/site data only) ---------- */
