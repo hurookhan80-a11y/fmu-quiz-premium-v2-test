@@ -595,3 +595,10 @@ input[type=search]{width:100%}
 .dash-danger{color:var(--error)}
 @media(max-width:480px){.dash-today{flex-direction:column}.dash-tiles{width:100%}}
 @media(prefers-reduced-motion:reduce){.dash-ring .ring-fg,.progressbar i{transition:none}}
+.chip-repeated{background:#7c2d12;color:#fff}
+.option.struck{opacity:.45;text-decoration:line-through}
+.flashcard{padding:24px;margin-top:14px}
+.flash-q{font-size:1.2rem;line-height:1.55;margin:16px 0}
+.mode-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0}
+select{padding:10px;border-radius:10px}
+textarea{padding:10px;border-radius:10px;margin-top:6px}

@@ -13,6 +13,22 @@ const paperNames=q=>q.paper?q.paper.split(" · "):["Other / Unlabeled"];
 const PAPER_NAMES=[];PAST.forEach(r=>paperNames(r.q).forEach(n=>{if(!PAPER_NAMES.includes(n))PAPER_NAMES.push(n);}));
 const BATCH_ORDER=["Batch 30","Batch 29","Batch 28","Batch 27","Other Papers"];
 const batchOf=p=>{const m=String(p).match(/Batch\s*(30|29|28|27)\b/);return m?"Batch "+m[1]:"Other Papers";};
+const normQ=q=>String(q.q||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const dupPapers={};ALL.forEach(r=>{const k=normQ(r.q);dupPapers[k]=dupPapers[k]||new Set();paperNames(r.q).forEach(n=>dupPapers[k].add(n));});
+const repeatedCount=r=>Math.max(paperNames(r.q).length,(dupPapers[normQ(r.q)]||new Set()).size);
+const isRepeated=r=>repeatedCount(r)>=2;
+const blockOf=r=>{const m=String(r.q.paper||"").match(/Block ([ABC])\b/);return m?m[1]:null;};
+const batchTag=r=>{const b=[...new Set(paperNames(r.q).map(batchOf))];return b.join(" · ");};
+function optionNotes(q){
+  const exp=String(q.explanation||"");const sentences=exp.split(/(?<=[.!?])\s+/);
+  return q.options.map((opt,i)=>{
+    if(i===q.answer)return exp||"Explanation not confirmed.";
+    const o=String(opt).trim().toLowerCase();
+    if(o.length<4)return "";
+    const hit=sentences.find(x=>x.toLowerCase().includes(o));
+    return hit&&hit.trim()!==exp.trim()?hit.trim():"";
+  });
+}
 const CHAPTER_SUBJECTS=["General Anatomy","Gross Anatomy","Physiology","Biochemistry","Histology","Embryology","Community Medicine","Pathology","Pharmacology","Forensic Medicine","Microbiology"];
 const BOOK_SHORT={"Guyton and Hall, 14th ed.":"Guyton","Moore — Clinically Oriented Anatomy (KLM)":"KLM","Lippincott Illustrated Reviews: Biochemistry (8th ed.)":"Lippincott","Harper's Illustrated Biochemistry (32nd ed.)":"Harper's","Laiq Hussain — Medical Histology (9th ed.)":"Laiq Hussain","Moore — The Developing Human":"Developing Human","Satyanarayana — Textbook of Biochemistry (6th ed.)":"Satyanarayana","Park — Textbook of Preventive and Social Medicine (26th ed.)":"Park","Langman's Medical Embryology (15th ed.)":"Langman","Robbins Basic Pathology (10th ed.)":"Robbins","Katzung — Basic & Clinical Pharmacology (15th ed.)":"Katzung","Reddy — Essentials of Forensic Medicine and Toxicology (35th ed.)":"Reddy","Ananthanarayan & Paniker — Textbook of Microbiology (10th ed.)":"Ananthanarayan"};
 function chapterLabel(q){
@@ -48,12 +64,15 @@ try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw)
 S.attempts=S.attempts||{};S.days=S.days||{};S.sessions=Array.isArray(S.sessions)?S.sessions:[];
 S.stats=S.stats||{attempted:0,correct:0,bySubject:{},byChapter:{},byPaper:{}};
 S.stats.bySubject=S.stats.bySubject||{};S.stats.byChapter=S.stats.byChapter||{};S.stats.byPaper=S.stats.byPaper||{};
-S.streak=S.streak||{last:"",count:0,best:0};S.streak.best=Math.max(S.streak.best||0,S.streak.count||0);
+S.streak=S.streak||{last:"",count:0,best:0};
+S.opens=S.opens||{total:0,byDay:{},last:""};S.flash=S.flash||{};S.reasons=S.reasons||{};S.notes=S.notes||{};S.fontBig=!!S.fontBig;S.opens.byDay=S.opens.byDay||{};S.streak.best=Math.max(S.streak.best||0,S.streak.count||0);
 Object.entries(S.daily||{}).forEach(([d,n])=>{if(!S.days[d])S.days[d]={attempted:n,correct:null,seconds:0};});
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 const today=()=>new Date().toISOString().slice(0,10);
+/* opens record: one visit = one open (session guard), stored on this device only */
+try{if(!sessionStorage.getItem("fmuQuizOpened")){sessionStorage.setItem("fmuQuizOpened","1");S.opens.total=(S.opens.total||0)+1;S.opens.byDay[today()]=(S.opens.byDay[today()]||0)+1;S.opens.last=today();save();}}catch(e){}
 function applyTheme(){document.documentElement.dataset.theme=S.theme==="light"?"light":"dark";}
-applyTheme();
+applyTheme();document.documentElement.style.fontSize=S.fontBig?"19px":"";
 $("#themeToggle").onclick=()=>{S.theme=S.theme==="light"?"dark":"light";save();applyTheme();};
 if(!S.welcomeSeen)$("#welcome").hidden=false;
 const closeWelcome=()=>{S.welcomeSeen=true;save();$("#welcome").hidden=true;};
@@ -100,11 +119,14 @@ function recordAnswer(r,chosen){
 }
 
 /* ---------- views ---------- */
-function modeRow(){return '';}
+function modeRow(){return '<div class="mode-row" role="group" aria-label="Quiz mode">'
+  +'<button class="btn btn-sm '+(mode==="learn"?"btn-accent":"btn-ghost")+'" data-mode="learn">Learn mode</button>'
+  +'<button class="btn btn-sm '+(mode==="exam"?"btn-accent":"btn-ghost")+'" data-mode="exam">Exam mode</button>'
+  +'<span class="text-muted">Exam mode: timer on, answers at the end, no hints.</span></div>';}
 function bindMode(){document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});}
 function startQuiz(title,refs,startAt){
   if(!refs.length){alert("No questions here yet.");return;}
-  quiz={title,ids:refs.map(r=>r.id),index:startAt||0,answers:{},flags:new Set(S.flags),mode,started:Date.now(),finished:false};
+  quiz={title,ids:refs.map(r=>r.id),index:startAt||0,answers:{},flags:new Set(S.flags),mode,started:Date.now(),finished:false,deadline:mode==="exam"?Date.now()+refs.length*60000:null,struck:{},hint:false};
   persistSession();
   view="quiz";render();
 }
@@ -117,6 +139,7 @@ function render(){
   if(view==="progress")return renderProgress();
   if(view==="quiz")return renderQuiz();
   if(view==="result")return renderResult();
+  if(view==="flash")return renderFlash();
 }
 function renderHome(){
   const due=dueRefs().length,weak=weakChapters()[0],done=S.daily[today()]||0;
@@ -129,7 +152,16 @@ function renderHome(){
   +(validSession()?'<div class="card list-card" style="cursor:default"><strong>Continue where you left off</strong><span>'+esc(S.session.title)+' · Question '+((S.session.index||0)+1)+' of '+S.session.ids.length+' · '+Object.keys(S.session.answers||{}).length+' answered</span><div class="flex gap-2 mt-3"><button class="btn btn-accent" id="continueBtn" style="flex:1">Resume quiz</button><button class="btn btn-ghost" id="discardBtn">Discard</button></div></div>':"")
   +'<div class="grid2"><button class="card list-card" id="dueBtn"><strong>Due for Review</strong><span>'+due+' questions waiting</span></button>'
   +'<button class="card list-card" id="weakBtn"><strong>Weak Areas</strong><span>'+(weak?esc(weak.k)+' · '+weak.acc+"%":"Answer MCQs to find weak chapters")+'</span></button></div>'
-  +'<button class="btn btn-primary btn-block" id="dailyBtn">Daily goal: '+done+' / 20 MCQs — start 20</button>'
+  +'<button class="btn btn-primary btn-block" id="dailyBtn">Daily 20 MCQs — start ('+done+' done today)</button>'
+  +'<h2 class="section-title">Smart revision</h2>'
+  +'<div class="grid2"><button class="card list-card" id="nightBtn"><strong>Night Before Exam</strong><span>Repeated + weak + mistake questions, one timed set</span></button>'
+  +'<button class="card list-card" id="flashBtn"><strong>Flashcards</strong><span>Again · Good · Easy spaced repetition</span></button></div>'
+  +'<div class="grid2"><button class="card list-card" id="repeatedBtn"><strong>Repeated Questions</strong><span>'+ALL.filter(isRepeated).length+' questions asked in 2 or more papers</span></button>'
+  +'<button class="card list-card" id="weakDrillBtn"><strong>Weak Topic Drill</strong><span>Questions from your weakest chapters</span></button></div>'
+  +'<section class="card" style="padding:18px"><h3>Make Your Own Paper</h3><p class="text-muted">Pick a subject and number of questions, then share the link. Friends open the same paper. No account needed.</p>'
+  +'<div class="flex gap-2"><select id="ownSubject" aria-label="Subject">'+CHAPTER_SUBJECTS.map(x=>'<option>'+esc(x)+'</option>').join("")+'</select>'
+  +'<select id="ownCount" aria-label="Number of questions"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></div>'
+  +'<button class="btn btn-accent btn-block mt-2" id="ownBtn">Create share link</button><div id="ownOut" class="mt-2"></div></section>'
   +'<button class="card list-card" data-go="progress"><strong>My Dashboard</strong><span>Where you stand · revision queue · last 14 days</span></button>'
   +'<h2 class="section-title">Browse</h2>'
   +'<button class="card list-card" data-go="papers"><strong>Past Papers</strong><span>Batch 30 · 29 · 28 · 27 · Other Papers</span></button>'
@@ -150,6 +182,29 @@ function renderHome(){
     const pool=ALL.slice();const picked=[];
     while(picked.length<20&&pool.length){n=(n*1103515245+12345)%2147483648;picked.push(pool.splice(n%pool.length,1)[0]);}
     startQuiz("Daily 20",picked);
+  };
+  $("#nightBtn").onclick=()=>{
+    const weakKeys=weakChapters().slice(0,5).map(x=>x.k);
+    const pool=[...new Map(ALL.filter(r=>isRepeated(r)||S.mistakes[r.id]!==undefined||weakKeys.includes(r.q.subject+" · "+chapterLabel(r.q))).map(r=>[r.id,r])).values()];
+    const refs=shuffle(pool.length?pool:ALL.filter(isRepeated)).slice(0,60);
+    mode="exam";startQuiz("Night Before Exam",refs);
+  };
+  $("#flashBtn").onclick=()=>{view="flash";flashState=null;render();};
+  $("#repeatedBtn").onclick=()=>startQuiz("Repeated Questions",shuffle(ALL.filter(isRepeated)));
+  $("#weakDrillBtn").onclick=()=>{
+    const w=weakChapters().slice(0,5).map(x=>x.k);
+    const refs=ALL.filter(r=>w.includes(r.q.subject+" · "+chapterLabel(r.q))||S.mistakes[r.id]!==undefined);
+    startQuiz("Weak Topic Drill",drillRefs(refs.length?refs:ALL,30));
+  };
+  $("#ownBtn").onclick=()=>{
+    const sub=$("#ownSubject").value,n=+$("#ownCount").value;
+    const refs=shuffle(ALL.filter(r=>r.q.subject===sub)).slice(0,n);
+    const code=refs.map(r=>r.bank+r.index.toString(36)).join(".");
+    const link=location.origin+location.pathname+"?paper="+encodeURIComponent(code);
+    $("#ownOut").innerHTML='<p class="text-muted">Your paper link ('+refs.length+' '+esc(sub)+' MCQs):</p><p style="word-break:break-all">'+esc(link)+'</p>'
+    +'<div class="flex gap-2"><button class="btn btn-primary" id="ownCopy">Copy link</button><button class="btn btn-ghost" id="ownStart">Start this paper</button></div>';
+    $("#ownCopy").onclick=async()=>{try{await navigator.clipboard.writeText(link);alert("Link copied.");}catch(e){alert(link);}};
+    $("#ownStart").onclick=()=>startQuiz("My Paper · "+sub,refs);
   };
   const c=$("#continueBtn");if(c)c.onclick=resumeQuiz;
   const d=$("#discardBtn");if(d)d.onclick=()=>{S.session=null;save();render();};
@@ -207,26 +262,48 @@ function renderQuiz(){
   const revealed=quiz.mode==="learn"&&chosen!==undefined;
   const bookmarked=S.bookmarks.includes(r.id),flagged=quiz.flags.has(r.id);
   let html='<div class="flex-between mt-3"><span class="text-muted">'+esc(quiz.title)+'</span></div>'
-  +'<p class="text-muted mt-2">Question '+(quiz.index+1)+' of '+quiz.ids.length+' · '+esc(q.subject)+'</p>'
+  +'<p class="text-muted mt-2">Question '+(quiz.index+1)+' of '+quiz.ids.length+' · '+esc(q.subject)
+  +(quiz.deadline?' · <span id="quizTimer">Time left '+Math.max(0,Math.ceil((quiz.deadline-Date.now())/60000))+' min</span>':"")+'</p>'
+  +'<div class="flex gap-2" style="flex-wrap:wrap;margin:6px 0">'
+  +(isRepeated(r)?'<span class="chip chip-repeated">Repeated in '+repeatedCount(r)+' papers</span>':"")
+  +'<span class="chip">'+esc(batchTag(r))+'</span>'
+  +(blockOf(r)?'<span class="chip">Block '+blockOf(r)+'</span>':"")
+  +'</div>'
   +'<div class="progressbar"><i style="width:'+Math.round(100*(quiz.index+1)/quiz.ids.length)+'%"></i></div>'
   +'<section class="card" style="padding:22px"><p style="font-size:1.12rem;line-height:1.55">'+esc(q.q)+'</p>'
-  +'<p class="text-muted" style="font-size:.85rem;margin-top:8px">'+esc(chapterLabel(q))+(q.paper?' · '+esc(q.paper):r.bank==="p"?' · Practice MCQ':"")+'</p><div class="mt-3">';
+  +'<p class="text-muted" style="font-size:.85rem;margin-top:8px">Book: '+esc(q.source||q.chapter_book||"Source not confirmed")+'<br>Chapter: '+esc(chapterLabel(q))+(q.paper?' · Paper: '+esc(q.paper):r.bank==="p"?' · Practice MCQ':"")+'</p>'
+  +(quiz.hint&&quiz.mode==="learn"?'<p class="chip">Hint: think about '+esc(chapterLabel(q))+'</p>':"")
+  +'<div class="mt-3">';
   q.options.forEach((opt,i)=>{
     let cls="option";
     if(revealed&&i===q.answer)cls+=" correct";
     else if(revealed&&i===chosen)cls+=" wrong";
     else if(chosen===i)cls+=" selected";
-    html+='<button class="'+cls+'" data-opt="'+i+'" '+(revealed?"disabled":"")+'><span class="letter">'+"ABCDE"[i]+'</span><span>'+esc(opt)+'</span></button>';
+    const struck=quiz.struck&&quiz.struck[r.id+":"+i];
+    html+='<div class="flex gap-2"><button class="'+cls+(struck?" struck":"")+'" data-opt="'+i+'" '+(revealed?"disabled":"")+' style="flex:1"><span class="letter">'+"ABCDE"[i]+'</span><span>'+esc(opt)+'</span></button>'
+    +(revealed?"":'<button class="btn btn-ghost btn-sm" data-strike="'+i+'" aria-label="Strike out option '+"ABCDE"[i]+'">Strike</button>')+'</div>';
   });
   html+='</div>';
   if(revealed){
     html+='<div class="explanation"><div class="explanation-title">'+(chosen===q.answer?"Correct":"Correct answer: "+"ABCDE"[q.answer])+'</div>'
     +'<p>'+esc(q.explanation||"Explanation not confirmed.")+'</p>'
-    +(q.source?'<p class="text-muted mt-2">Source: '+esc(q.source)+'</p>':"")+'</div>';
+    +(q.source?'<p class="text-muted mt-2">Source: '+esc(q.source)+'</p>':"")
+    +'<div class="mt-3"><strong>Why each option?</strong>'
+    +optionNotes(q).map((note,i)=>'<p class="mt-2"><strong>'+"ABCDE"[i]+". "+esc(q.options[i])+'</strong> — '
+      +(i===q.answer?"Correct. ":note?"Not correct. ":"Not correct. ")
+      +(note?esc(note):'<span class="text-muted">Detailed note for this option is not confirmed yet.</span>')+'</p>').join("")
+    +'</div>'
+    +(chosen!==q.answer?'<div class="mt-3"><strong>Why did you miss this?</strong><div class="flex gap-2" style="flex-wrap:wrap;margin-top:6px">'
+      +["Did not know","Misread question","Confused between options"].map(x=>'<button class="btn btn-sm '+(S.reasons[r.id]===x?"btn-accent":"btn-ghost")+'" data-reason="'+esc(x)+'">'+esc(x)+'</button>').join("")
+      +'</div></div>':"")
+    +'<div class="mt-3"><label class="text-muted">My note<textarea id="qNote" rows="2" style="width:100%">'+esc(S.notes[r.id]||"")+'</textarea></label></div>'
+    +'</div>';
   }
   html+='</section>'
   +'<div class="flex gap-2 mt-3"><button class="btn btn-ghost" id="flagBtn">'+(flagged?"Flagged":"Flag")+'</button>'
-  +'<button class="btn btn-ghost" id="bookmarkBtn">'+(bookmarked?"Bookmarked":"Bookmark")+'</button></div>'
+  +'<button class="btn btn-ghost" id="bookmarkBtn">'+(bookmarked?"Bookmarked":"Bookmark")+'</button>'
+  +(quiz.mode==="learn"?'<button class="btn btn-ghost" id="hintBtn">Hint</button>':"")
+  +'<button class="btn btn-ghost" id="fontBtn">'+(S.fontBig?"Normal font":"Larger font")+'</button></div>'
   +'<div class="flex gap-2 mt-3"><button class="btn btn-ghost" id="prevBtn" '+(quiz.index===0?"disabled":"")+'>← Previous</button>'
   +(quiz.index<quiz.ids.length-1
     ?'<button class="btn btn-primary" id="nextBtn" style="flex:1">Next →</button>'
@@ -239,6 +316,12 @@ function renderQuiz(){
   }
   app.innerHTML=html+credit();
   document.querySelectorAll("[data-opt]").forEach(b=>b.onclick=()=>answer(+b.dataset.opt));
+  document.querySelectorAll("[data-strike]").forEach(b=>b.onclick=()=>{quiz.struck=quiz.struck||{};const k=r.id+":"+b.dataset.strike;quiz.struck[k]=!quiz.struck[k];render();});
+  document.querySelectorAll("[data-reason]").forEach(b=>b.onclick=()=>{S.reasons[r.id]=b.dataset.reason;save();render();});
+  const noteEl=$("#qNote");if(noteEl)noteEl.onchange=()=>{S.notes[r.id]=noteEl.value;save();};
+  const hintBtn=$("#hintBtn");if(hintBtn)hintBtn.onclick=()=>{quiz.hint=true;render();};
+  $("#fontBtn").onclick=()=>{S.fontBig=!S.fontBig;document.documentElement.style.fontSize=S.fontBig?"19px":"";save();render();};
+  if(quiz.deadline&&!quiz.finished){clearTimeout(window._qt);window._qt=setTimeout(()=>{if(quiz&&!quiz.finished&&Date.now()>=quiz.deadline){alert("Time is up.");finishQuiz();}},Math.max(1000,quiz.deadline-Date.now()));}
   document.querySelectorAll("[data-jump]").forEach(b=>b.onclick=()=>{quiz.index=+b.dataset.jump;persistSession();render();});
   $("#flagBtn").onclick=()=>{flagged?quiz.flags.delete(r.id):quiz.flags.add(r.id);S.flags=[...quiz.flags];save();render();};
   $("#bookmarkBtn").onclick=()=>{S.bookmarks=bookmarked?S.bookmarks.filter(x=>x!==r.id):[...S.bookmarks,r.id];save();render();};
@@ -419,6 +502,13 @@ function renderProgress(){
     +'<div class="grid2"><button class="btn btn-primary" id="dashStart">Start today\'s '+DAILY_GOAL+'</button>'
     +'<button class="btn btn-accent" id="dashDue" '+(due.length?"":"disabled")+'>Revise due ('+due.length+')</button></div>';
   }
+  /* Your record: opens + practice */
+  html+='<h3 class="section-title">Your record</h3><section class="card dash-card">'
+  +'<div class="stats-grid">'
+  +'<div class="stat-card" style="border-top:4px solid #2e9e6b"><div class="stat-value">'+(S.opens.total||0).toLocaleString()+'</div><div class="stat-label">Times opened</div></div>'
+  +'<div class="stat-card" style="border-top:4px solid #d4a017"><div class="stat-value">'+(S.opens.byDay[t]||0)+'</div><div class="stat-label">Opened today</div></div>'
+  +'<div class="stat-card" style="border-top:4px solid #3a7bd5"><div class="stat-value">'+S.stats.attempted.toLocaleString()+'</div><div class="stat-label">Total MCQs practiced</div></div>'
+  +'</div><p class="text-muted mt-2">Last opened: '+(S.opens.last||t)+' · Record is stored on this device only.</p></section>';
   /* Where you stand */
   html+='<h3 class="section-title">Where you stand</h3>'
   +'<div class="dash-tabs" role="tablist">'
@@ -489,6 +579,28 @@ function renderProgress(){
     html+='<p class="text-muted mt-2">Last session: '+esc(ls.title)+' · '+ls.correct+'/'+ls.attempted+' correct · '+fmtTime(ls.seconds)+'</p>';
   }
   html+='</section>';
+  /* Score predictor + block progress + reasons */
+  const seenCount=Object.keys(S.attempts).filter(id=>byId[id]).length;
+  const xp=S.stats.correct*10+S.stats.attempted*2;
+  html+='<h3 class="section-title">Score predictor</h3><section class="card dash-card">'
+  +(S.stats.attempted>=20
+    ?'<p>Estimated paper score: <strong style="font-size:1.6rem">'+acc+'%</strong></p><p class="text-muted">Estimate only, based on '+S.stats.attempted+' practiced MCQs ('+seenCount+' different questions). Your real marks depend on the actual paper.</p>'
+    :'<p class="text-muted">Practice at least 20 MCQs to see an estimated paper percentage. Nothing is guessed before that.</p>')
+  +'<p class="mt-2"><span class="chip">XP '+xp+'</span> <span class="chip">Level '+(1+Math.floor(xp/500))+'</span></p></section>';
+  html+='<h3 class="section-title">Block progress</h3><section class="card dash-card">'
+  +["A","B","C"].map(bl=>{
+      const refs=ALL.filter(r=>blockOf(r)===bl);
+      const seen=refs.filter(r=>S.attempts[r.id]);
+      const att=seen.reduce((a,r)=>a+S.attempts[r.id].seen,0);
+      const cor=seen.reduce((a,r)=>a+S.attempts[r.id].right,0);
+      return accRow("Block "+bl,seen.length+" of "+refs.length+" questions seen · "+att+" answered",att,cor,'data-drill-block="'+bl+'"');
+    }).join("")+'</section>';
+  const reasonCounts={};Object.values(S.reasons||{}).forEach(x=>reasonCounts[x]=(reasonCounts[x]||0)+1);
+  html+='<h3 class="section-title">Why answers were missed</h3><section class="card dash-card">'
+  +(Object.keys(reasonCounts).length
+    ?Object.entries(reasonCounts).map(([k,v])=>'<p><strong>'+esc(k)+':</strong> '+v+'</p>').join("")
+    :'<p class="text-muted">After a wrong answer, pick a reason. Your pattern will appear here.</p>')
+  +'<p class="text-muted mt-2">Class commonly-wrong questions need class data from a server, so that part is pending. Nothing is shown without real data.</p></section>';
   /* Your data */
   html+='<h3 class="section-title">Your data</h3><section class="card dash-card">'
   +'<p class="text-muted">Progress lives in this browser only. Clearing site data erases it, so keep a backup file if your streak matters to you.</p>'
@@ -511,6 +623,9 @@ function renderProgress(){
     const k=b.dataset.drillChapter;
     startQuiz("Drill · "+k,drillRefs(ALL.filter(r=>r.q.subject+" · "+chapterLabel(r.q)===k)));
   });
+  document.querySelectorAll("[data-drill-block]").forEach(b=>b.onclick=()=>{
+    startQuiz("Block "+b.dataset.drillBlock+" Drill",drillRefs(ALL.filter(r=>blockOf(r)===b.dataset.drillBlock),30));
+  });
   document.querySelectorAll("[data-drill-paper]").forEach(b=>b.onclick=()=>{
     const p=b.dataset.drillPaper;
     startQuiz("Drill · "+p,drillRefs(PAST.filter(r=>paperNames(r.q).includes(p))));
@@ -527,39 +642,63 @@ function renderProgress(){
   $("#resetBtn").onclick=()=>{
     if(!confirm("Reset all progress on this device? Mistakes, streak and dashboard data will be erased. This cannot be undone."))return;
     const keep={theme:S.theme,welcomeSeen:S.welcomeSeen};
-    S={theme:keep.theme,welcomeSeen:keep.welcomeSeen,mistakes:{},bookmarks:[],flags:[],srs:{},attempts:{},days:{},sessions:[],stats:{attempted:0,correct:0,bySubject:{},byChapter:{},byPaper:{}},daily:{},streak:{last:"",count:0,best:0},session:null};
+    S={theme:keep.theme,welcomeSeen:keep.welcomeSeen,mistakes:{},bookmarks:[],flags:[],srs:{},attempts:{},days:{},sessions:[],stats:{attempted:0,correct:0,bySubject:{},byChapter:{},byPaper:{}},daily:{},streak:{last:"",count:0,best:0},opens:{total:0,byDay:{},last:""},flash:{},reasons:{},notes:{},fontBig:false,session:null};
     save();render();
   };
 }
 /* ---------- QuizMate helper (English, bank/site data only) ---------- */
 function quizMateHTML(){
   return '<section class="card" style="padding:20px;margin-top:18px"><h3>QuizMate</h3>'
-  +'<p class="text-muted">Ask where to find a paper or chapter, or search the bank by topic.</p>'
-  +'<input type="search" id="qmInput" placeholder="e.g. upper limb lymphatics" aria-label="Ask QuizMate">'
+  +'<p class="text-muted">Search any topic or ask a question. First understand the topic, then practice its MCQs.</p>'
+  +'<input type="search" id="qmInput" placeholder="e.g. brachial plexus, iron deficiency anemia" aria-label="Ask QuizMate">'
   +'<button class="btn btn-accent btn-block mt-2" id="qmAsk">Ask QuizMate</button>'
   +'<div id="qmOut" class="mt-3"></div></section>';
 }
 function bindQuizMate(){
   const btn=$("#qmAsk");if(!btn)return;
-  btn.onclick=()=>{
+  const run=()=>{
     const out=$("#qmOut"),raw=$("#qmInput").value.trim(),q=raw.toLowerCase();
-    if(!q){out.innerHTML='<p class="text-muted">Type a topic, paper or chapter name.</p>';return;}
+    if(!q){out.innerHTML='<p class="text-muted">Type any topic or question, for example: brachial plexus, or why does iron deficiency cause anemia?</p>';return;}
     if(q.includes("developer")||q.includes("who made")||q.includes("who developed")){
       out.innerHTML='<p>FMU Quiz was developed by <strong>Dr. Habib Ullah Batch 30 FMU</strong>.</p>';return;
     }
-    if(q.includes("how many")||q.includes("total")){
+    if(q.includes("how many")||q.includes("total mcq")){
       out.innerHTML='<p>The bank has <strong>'+ALL.length.toLocaleString()+' MCQs</strong> and <strong>'+PAPER_NAMES.length+' papers</strong>.</p>';return;
     }
-    const words=q.split(/[^a-z0-9]+/).filter(w=>w.length>2);
+    const stop=new Set(["what","why","how","does","the","and","for","with","from","which","when","where","explain","about","cause","causes"]);
+    const words=q.split(/[^a-z0-9]+/).filter(w=>w.length>2&&!stop.has(w));
     const scored=ALL.map(r=>{
-      const hay=(r.q.q+" "+r.q.subject+" "+chapterLabel(r.q)+" "+(r.q.paper||"")).toLowerCase();
+      const hay=(r.q.q+" "+r.q.subject+" "+chapterLabel(r.q)+" "+(r.q.paper||"")+" "+(r.q.explanation||"")).toLowerCase();
       return {r,score:words.filter(w=>hay.includes(w)).length};
-    }).filter(x=>x.score>=Math.min(2,words.length)).sort((a,b)=>b.score-a.score).slice(0,5);
-    if(!scored.length){out.innerHTML='<p>Not confirmed in the bank. Try a chapter name from Chapters, or a paper name from Papers.</p>';return;}
-    out.innerHTML=scored.map(({r})=>'<div class="card" style="padding:14px;margin:8px 0"><span class="chip">'+esc(r.q.subject)+'</span>'
+    }).filter(x=>x.score>=Math.min(2,words.length)).sort((a,b)=>b.score-a.score);
+    if(!scored.length){
+      out.innerHTML='<div class="card" style="padding:14px;border-left:5px solid #d4a017"><strong>Not confirmed yet</strong>'
+      +'<p class="mt-2">No matching detail was found in the question bank for &ldquo;'+esc(raw)+'&rdquo;. Nothing is guessed here.</p>'
+      +'</div>';
+      return;
+    }
+    const top=scored.slice(0,5);
+    const subjects=[...new Set(top.map(x=>x.r.q.subject))];
+    const chapters=[...new Set(top.map(x=>chapterLabel(x.r.q)))].slice(0,3);
+    const sources=[...new Set(top.map(x=>x.r.q.source||x.r.q.chapter_book).filter(Boolean))].slice(0,3);
+    const points=[];
+    for(const {r} of top){const e=(r.q.explanation||"").trim();if(e&&!points.includes(e))points.push(e);if(points.length>=3)break;}
+    let html='<div class="card" style="padding:16px;border-left:5px solid #2e9e6b"><span class="chip">First understand</span>'
+    +'<h4 class="mt-2">'+esc(raw)+'</h4>'
+    +'<p><strong>Subject:</strong> '+esc(subjects.join(", "))+'</p>'
+    +'<p><strong>Chapter:</strong> '+esc(chapters.join(" · "))+'</p>'
+    +(points.length?'<p><strong>Main points</strong></p><ul>'+points.map(pt=>'<li>'+esc(pt)+'</li>').join("")+'</ul>':"")
+    +(sources.length?'<p class="text-muted"><strong>Source:</strong> '+esc(sources.join(" · "))+'</p>':"")
+    +'</div>';
+    html+='<h4 class="mt-3">Practice MCQs ('+scored.length+' found)</h4>';
+    html+=top.map(({r})=>'<div class="card" style="padding:14px;margin:8px 0"><span class="chip">'+esc(r.q.subject)+'</span>'
       +'<p class="mt-2"><strong>'+esc(r.q.q)+'</strong></p><p>Correct: '+"ABCDE"[r.q.answer]+'. '+esc(r.q.options[r.q.answer])+'</p>'
+      +(r.q.explanation?'<p class="text-muted">'+esc(r.q.explanation)+'</p>':"")
       +'<p class="text-muted">'+esc(chapterLabel(r.q))+'</p></div>').join("");
+    out.innerHTML=html;
   };
+  btn.onclick=run;
+  $("#qmInput").addEventListener("keydown",e=>{if(e.key==="Enter")run();});
 }
 document.addEventListener("keydown",e=>{
   if(view!=="quiz"||!quiz||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
@@ -571,4 +710,59 @@ document.addEventListener("keydown",e=>{
     else finishQuiz();
   }
 });
+/* ---------- Flashcards ---------- */
+let flashState=null;
+function flashDeck(){
+  const now=Date.now();
+  const due=ALL.filter(r=>S.flash[r.id]&&S.flash[r.id].due<=now);
+  const seed=[...new Map([...due,...Object.keys(S.mistakes).map(id=>byId[id]).filter(Boolean),
+    ...S.bookmarks.map(id=>byId[id]).filter(Boolean),...dueRefs()].map(r=>[r.id,r])).values()];
+  return seed.length?seed:shuffle(ALL.filter(isRepeated)).slice(0,30);
+}
+function renderFlash(){
+  if(!flashState)flashState={deck:flashDeck(),index:0,shown:false,done:0};
+  const f=flashState;
+  if(f.index>=f.deck.length){
+    app.innerHTML='<section class="result-hero"><h2>Flashcards done</h2><p class="text-muted">'+f.done+' cards reviewed. Cards return before you forget them.</p></section>'
+    +'<button class="btn btn-primary btn-block" id="flashAgain">Review more cards</button>'
+    +'<button class="btn btn-ghost btn-block mt-2" id="flashHome">Back to Home</button>'+credit();
+    $("#flashAgain").onclick=()=>{flashState=null;render();};
+    $("#flashHome").onclick=()=>{view="home";render();};
+    return;
+  }
+  const r=f.deck[f.index],q=r.q;
+  app.innerHTML='<h2 class="section-title">Flashcards</h2><p class="text-muted">Card '+(f.index+1)+' of '+f.deck.length+' · '+esc(q.subject)+'</p>'
+  +'<div class="progressbar"><i style="width:'+Math.round(100*f.index/f.deck.length)+'%"></i></div>'
+  +'<section class="card flashcard"><span class="chip">'+esc(q.subject)+'</span>'
+  +(isRepeated(r)?' <span class="chip chip-repeated">Repeated in '+repeatedCount(r)+' papers</span>':"")
+  +'<p class="flash-q">'+esc(q.q)+'</p>'
+  +(f.shown?'<div class="explanation"><div class="explanation-title">Answer: '+esc(q.options[q.answer])+'</div>'
+    +'<p>'+esc(q.explanation||"Explanation not confirmed.")+'</p>'
+    +'<p class="text-muted mt-2">Book: '+esc(q.source||q.chapter_book||"Source not confirmed")+' · '+esc(chapterLabel(q))+'</p></div>'
+    :'<button class="btn btn-accent btn-block" id="flashShow">Show answer</button>')
+  +'</section>'
+  +(f.shown?'<div class="flex gap-2 mt-3"><button class="btn btn-ghost" data-grade="again" style="flex:1">Again</button>'
+    +'<button class="btn btn-primary" data-grade="good" style="flex:1">Good</button>'
+    +'<button class="btn btn-accent" data-grade="easy" style="flex:1">Easy</button></div>':"")
+  +'<button class="btn btn-ghost btn-block mt-3" id="flashHome">Back to Home</button>'+credit();
+  const show=$("#flashShow");if(show)show.onclick=()=>{f.shown=true;render();};
+  $("#flashHome").onclick=()=>{view="home";render();};
+  document.querySelectorAll("[data-grade]").forEach(b=>b.onclick=()=>{
+    const cur=S.flash[r.id]||{interval:0};
+    const days=b.dataset.grade==="again"?0:b.dataset.grade==="good"?Math.max(1,cur.interval?cur.interval*2:1):Math.max(4,cur.interval?cur.interval*3:4);
+    S.flash[r.id]={interval:days,due:Date.now()+(days?days*864e5:10*60e3),last:today()};
+    save();f.done++;f.index++;f.shown=false;render();
+  });
+}
+/* shared paper link: ?paper=m12.p3... */
+try{
+  const code=new URLSearchParams(location.search).get("paper");
+  if(code){
+    const refs=code.split(".").map(tok=>{
+      const bank=tok[0],idx=parseInt(tok.slice(1),36);
+      return ALL.find(r=>r.bank===bank&&r.index===idx);
+    }).filter(Boolean);
+    if(refs.length){mode="exam";quiz={title:"Shared Paper",ids:refs.map(r=>r.id),index:0,answers:{},flags:new Set(),mode,started:Date.now(),finished:false,deadline:Date.now()+refs.length*60000,struck:{},hint:false};view="quiz";}
+  }
+}catch(e){}
 render();
